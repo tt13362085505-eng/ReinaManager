@@ -12,6 +12,7 @@ import Select, { type SelectChangeEvent } from "@mui/material/Select";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "@/store/appStore";
+import { useModStore } from "@/store/modStore";
 
 export const LanguageSelect = () => {
 	const { t, i18n } = useTranslation(); // 使用i18n实例和翻译函数
@@ -121,6 +122,8 @@ export const CardClickModeSettings = () => {
 			setLongPressLaunch: s.setLongPressLaunch,
 		})),
 	);
+	const folderDragEnabled = useModStore((s) => s.folderDragEnabled);
+	const setFolderDragEnabled = useModStore((s) => s.setFolderDragEnabled);
 
 	return (
 		<Box className="mb-6">
@@ -210,6 +213,36 @@ export const CardClickModeSettings = () => {
 							{t(
 								"pages.Settings.cardClickMode.longPressLaunchNote",
 								"长按卡片800ms后启动游戏，开启后收藏夹拖拽排序功能将被禁用",
+							)}
+						</Typography>
+					)}
+				</Box>
+
+				{/* 分类拖拽排序设置 */}
+				<Box className="mt-4 pl-2">
+					<FormControlLabel
+						control={
+							<Switch
+								checked={folderDragEnabled}
+								onChange={(e) => setFolderDragEnabled(e.target.checked)}
+								color="primary"
+							/>
+						}
+						label={t(
+							"pages.Settings.cardClickMode.folderDrag",
+							"分类拖拽排序",
+						)}
+						className="mb-1"
+					/>
+					{folderDragEnabled && (
+						<Typography
+							variant="caption"
+							color="text.secondary"
+							className="block ml-8"
+						>
+							{t(
+								"pages.Settings.cardClickMode.folderDragNote",
+								"在收藏夹页面拖拽分类卡片进行排序，虚拟分类不可拖拽",
 							)}
 						</Typography>
 					)}

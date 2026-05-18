@@ -25,9 +25,7 @@ import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { fileService } from "@/services/invoke";
 import {
-	checkForUpdates,
 	downloadAndInstallUpdate,
-	silentCheckForUpdates,
 	type UpdateProgress,
 } from "@/services/plugins/updateService";
 import { useStore } from "@/store/appStore";
@@ -346,36 +344,7 @@ const WindowsHandler: React.FC = () => {
 		};
 	}, []); // 移除依赖项，避免重复注册监听器
 
-	// 应用启动时静默检查更新
-	useEffect(() => {
-		const performSilentUpdateCheck = async () => {
-			try {
-				const result = await silentCheckForUpdates();
-				if (result.hasUpdate) {
-					// 静默检查到更新，但不立即显示，等用户空闲时提醒
-					setTimeout(() => {
-						// 再次检查更新以获取增强的Update对象
-						checkForUpdates({
-							onUpdateFound: (update) => {
-								useStore.getState().setPendingUpdate(update);
-								useStore.getState().setShowUpdateModal(true);
-							},
-							onNoUpdate: () => {
-								// 静默忽略
-							},
-							onError: () => {
-								// 静默忽略错误
-							},
-						});
-					}, 5000); // 5秒后显示更新提醒
-				}
-			} catch (error) {
-				console.error("检查更新失败", error);
-			}
-		};
-
-		performSilentUpdateCheck();
-	}, []);
+	// 应用启动时不再静默检查更新（用户可在设置页面手动检查）
 
 	const handleCancel = () => {
 		setSkipCloseRemind(false);

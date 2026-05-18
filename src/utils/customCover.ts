@@ -6,7 +6,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { basename, join } from "pathe";
 import { fileService } from "@/services/invoke";
-import { getcustomCoverFolder } from "@/utils/game";
+import { getcustomCoverFolder } from "./appUtils";
 import { toError } from "./errors";
 
 /**

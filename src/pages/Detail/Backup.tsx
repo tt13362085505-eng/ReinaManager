@@ -29,12 +29,12 @@ import { useUpdateGame } from "@/hooks/queries/useGames";
 import { useSaveDataResources } from "@/hooks/queries/useSavedata";
 import { snackbar } from "@/providers/snackBar";
 import type { GameData, SavedataRecord } from "@/types";
-import { getUserErrorMessage } from "@/utils/errors";
-import { handleGetFolder } from "@/utils/fs/fileDialog";
 import {
+	handleGetFolder,
 	openGameBackupFolder,
 	openGameSaveDataFolder,
-} from "@/utils/fs/savedataBackup";
+} from "@/utils/appUtils";
+import { getUserErrorMessage } from "@/utils/errors";
 
 /** 格式化文件大小 */
 const formatFileSize = (bytes: number): string => {
@@ -136,7 +136,18 @@ function BackupContent({ selectedGame, gameId }: BackupContentProps) {
 
 		try {
 			const clearsavePath = saveDataPath.trim();
-			const autosaveValue = clearsavePath ? (autoSaveEnabled ? 1 : 0) : 0;
+
+			// 魔改功能 #10：首次添加存档路径时，自动启用自动存档，默认上限改为 5
+			// 在保存时检查，确保无论路径如何输入（粘贴/选择/拖拽）都能触发
+			const isFirstTimePath = !originalSaveDataPath && !!clearsavePath;
+			if (isFirstTimePath) {
+				setAutoSaveEnabled(true);
+				setMaxBackups(5);
+			}
+
+			const effectiveAutoSave = isFirstTimePath ? true : autoSaveEnabled;
+			const effectiveMaxBackups = isFirstTimePath ? 5 : maxBackups;
+			const autosaveValue = clearsavePath ? (effectiveAutoSave ? 1 : 0) : 0;
 			// 如果路径被清空，强制关闭自动备份，避免界面状态与保存结果不一致
 			setAutoSaveEnabled(autosaveValue === 1);
 			await updateGameMutation.mutateAsync({
@@ -144,7 +155,7 @@ function BackupContent({ selectedGame, gameId }: BackupContentProps) {
 				updates: {
 					savepath: clearsavePath,
 					autosave: autosaveValue,
-					maxbackups: maxBackups,
+					maxbackups: effectiveMaxBackups,
 				},
 			});
 			snackbar.success(

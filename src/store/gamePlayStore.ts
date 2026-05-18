@@ -12,7 +12,7 @@
  * 依赖：
  * - zustand
  * - @tauri-apps/api/core
- * - @/utils/game/gameStats
+ * - @/utils/gameStats
  * - @/store
  * - @/types
  * - @/utils
@@ -22,10 +22,12 @@ import { create } from "zustand";
 import { gameKeys } from "@/hooks/queries/useGames";
 import { queryClient } from "@/providers/queryClient";
 import { useStore } from "@/store/appStore";
-import type { StopGameResult } from "@/types";
+import type { FullGameData, StopGameResult } from "@/types";
+import { PlayStatus } from "@/types/collection";
+import { launchGameWithTracking, stopGameWithTracking } from "@/utils/appUtils";
 import { toError } from "@/utils/errors";
-import { launchGameWithTracking, stopGameWithTracking } from "@/utils/game";
-import { initGameTimeTracking } from "@/utils/game/gameStats";
+import { initGameTimeTracking } from "@/utils/gameStats";
+import { gameService } from "@/services/invoke";
 
 /**
  * 游戏启动结果类型
@@ -258,6 +260,27 @@ export const useGamePlayStore = create<GamePlayState>((set, get) => ({
 						};
 					});
 					await queryClient.invalidateQueries({ queryKey: ["stats"] });
+
+					// ====== 自动切换游戏状态（魔改功能 #9） ======
+					// 单次游玩达到 30 分钟后，自动从"想玩"切换为"在玩"
+					if (minutes >= 30) {
+						const gamesCache = queryClient.getQueryData<FullGameData[]>(gameKeys.all);
+						const currentGame = gamesCache?.find((g) => g.id === gameId);
+						if (currentGame) {
+							const currentClear = currentGame.clear;
+							if (currentClear === undefined || currentClear === PlayStatus.WISH) {
+								try {
+									await gameService.updateGame(gameId, { clear: PlayStatus.PLAYING });
+									await queryClient.invalidateQueries({ queryKey: gameKeys.all, exact: true });
+									await queryClient.invalidateQueries({ queryKey: gameKeys.idLists() });
+								} catch (err) {
+									console.warn(`[AutoStatus] 自动切换游戏 ${gameId} 状态失败:`, err);
+								}
+							}
+						}
+					}
+					// ====== END ======
+
 					// ====== 游戏结束后刷新Cards组件 ======
 					// 获取主store的状态，检查当前排序选项
 					const store = useStore.getState();

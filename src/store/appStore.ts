@@ -25,6 +25,7 @@ import type { GameType, SortOption, SortOrder } from "@/services/invoke/types";
 import type { apiSourceType, SourceType } from "@/types";
 import type { PlayStatusFilter } from "@/types/collection";
 import { initializeGamePlayTracking } from "./gamePlayStore";
+import { cleanPathQuotes } from "@/utils/appUtils";
 
 /**
  * AppState 全局状态类型定义
@@ -197,7 +198,8 @@ export const useStore = create<AppState>()(
 			},
 
 			openAddModal: (path?: string) => {
-				const nextPath = path ?? get().addModalPath;
+				const rawPath = path ?? get().addModalPath;
+				const nextPath = cleanPathQuotes(rawPath);
 				const { addModalOpen, addModalPath } = get();
 				if (addModalOpen && addModalPath === nextPath) return;
 				set({ addModalOpen: true, addModalPath: nextPath });
@@ -206,7 +208,7 @@ export const useStore = create<AppState>()(
 				set({ addModalOpen: false });
 			},
 			setAddModalPath: (path: string) => {
-				set({ addModalPath: path });
+				set({ addModalPath: cleanPathQuotes(path) });
 			},
 
 			// NSFW相关
@@ -364,42 +366,19 @@ export const useStore = create<AppState>()(
 		}),
 		{
 			name: "reina-manager-store",
-			// 可选：定义哪些字段需要持久化存储
-			partialize: (state) => ({
-				// 排序偏好
-				sortOption: state.sortOption,
-				sortOrder: state.sortOrder,
-				// 筛选偏好
-				gameFilterType: state.gameFilterType,
-				playStatusFilter: state.playStatusFilter,
-				// 关闭应用相关
-				skipCloseRemind: state.skipCloseRemind,
-				defaultCloseAction: state.defaultCloseAction,
-				// 数据来源选择
-				apiSource: state.apiSource,
-				mixedEnableYmgal: state.mixedEnableYmgal,
-				mixedEnableKun: state.mixedEnableKun,
-				// nsfw相关
-				nsfwFilter: state.nsfwFilter,
-				nsfwCoverReplace: state.nsfwCoverReplace,
-				// 卡片点击模式
-				cardClickMode: state.cardClickMode,
-				doubleClickLaunch: state.doubleClickLaunch,
-				longPressLaunch: state.longPressLaunch,
-				// VNDB标签翻译
-				tagTranslation: state.tagTranslation,
-				// 收藏同步开关
-				syncBgmCollection: state.syncBgmCollection,
-				syncVndbCollection: state.syncVndbCollection,
-				// 剧透等级
-				spoilerLevel: state.spoilerLevel,
-				// 计时模式：playtime 或 elapsed
-				timeTrackingMode: state.timeTrackingMode,
-				// 分组分类选择状态
-				currentGroupId: state.currentGroupId,
-				selectedCategoryId: state.selectedCategoryId,
-				selectedCategoryName: state.selectedCategoryName,
-			}),
+			// 过滤掉 UI 瞬时状态，避免持久化干扰导航
+			partialize: (state) => {
+				const {
+					addModalOpen,
+					addModalPath,
+					selectedGameId,
+					searchInput,
+					searchKeyword,
+					librariesScrollTop,
+					...rest
+				} = state;
+				return rest;
+			},
 		},
 	),
 );

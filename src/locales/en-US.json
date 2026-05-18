@@ -547,6 +547,16 @@
 				"updatingVndb": "Batch updating VNDB data..."
 			},
 			"bgmToken": "BGM Token",
+			"cacheSettings": {
+				"title": "Cache Management",
+				"clearCache": "Clear Cloud Cover Cache",
+				"clearing": "Clearing...",
+				"progress": "Progress: {{current}}/{{total}}",
+				"note": "Clear the automatically downloaded cloud cover cache to free up storage space. Note: This will not delete your custom covers.",
+				"clearSuccess": "Cache cleanup completed",
+				"clearPartialSuccess": "Cache cleanup completed, but some failed",
+				"clearFailed": "Failed to clear cache"
+			},
 			"bgmTokenSettings": {
 				"clearToken": "Clear token",
 				"loginMethods": "Login methods",

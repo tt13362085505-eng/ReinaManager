@@ -2,7 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { getVirtualCategoryGameIds } from "@/hooks/common/useVirtualCollections";
 import { collectionService } from "@/services/invoke";
-import type { GameIndex } from "@/utils/game/gameIndex";
+import { useModStore } from "@/store/modStore";
+import { PlayStatus } from "@/types/collection";
+import { getGameDisplayName } from "@/utils/appUtils";
+import type { GameIndex } from "@/utils/gameIndex";
+import { getAllGameStatistics } from "@/utils/gameStats";
+import { statsKeys } from "./useStats";
 
 export const collectionKeys = {
 	all: ["collections"] as const,
@@ -89,23 +94,111 @@ function useGameCategoryIds(gameId: number | null) {
  */
 function useCategoryGames(
 	categoryId: number | null,
-	gameIndex: Pick<GameIndex, "developerGameIdsByCategoryId">,
+	gameIndex: GameIndex,
 ) {
 	const categoryGameIdsQuery = useCategoryGameIds(categoryId);
+	const viewPref = useModStore((state) => 
+		categoryId !== null ? state.collectionViewPrefs[categoryId] : null
+	);
+
+	const allStatsQuery = useQuery({
+		queryKey: statsKeys.all,
+		queryFn: getAllGameStatistics,
+	});
 
 	const data = useMemo((): number[] => {
 		if (categoryId === null) {
 			return [];
 		}
 
+		let ids: number[] = [];
 		if (categoryId < 0) {
 			// 虚拟分类：直接从 GameIndex 中读取预构建 ID 列表
-			return getVirtualCategoryGameIds(categoryId, gameIndex);
+			ids = getVirtualCategoryGameIds(categoryId, gameIndex);
+		} else {
+			// 真实分类：直接返回 ID 列表
+			ids = categoryGameIdsQuery.data ?? [];
 		}
 
-		// 真实分类：直接返回 ID 列表
-		return categoryGameIdsQuery.data ?? [];
-	}, [categoryGameIdsQuery.data, categoryId, gameIndex]);
+		const {
+			gameFilterType = "all",
+			playStatusFilter = "all",
+			sortOption = "default",
+			sortOrder = "asc",
+		} = viewPref || {};
+
+		// 1. 应用筛选逻辑
+		const filteredIds = ids.filter((id) => {
+			const game = gameIndex.displayById.get(id);
+			if (!game) return false;
+
+			// 游戏来源筛选
+			if (gameFilterType !== "all") {
+				if (gameFilterType === "local" && !game.localpath) return false;
+				if (gameFilterType === "online" && game.localpath) return false;
+				if (gameFilterType === "iscustom" && game.id_type !== "custom") return false;
+			}
+
+			// 游玩状态筛选
+			if (playStatusFilter !== "all") {
+				if ((game.clear ?? PlayStatus.WISH) !== playStatusFilter) return false;
+			}
+
+			return true;
+		});
+
+		// 2. 应用排序逻辑
+		if (sortOption === "default") {
+			return filteredIds;
+		}
+
+		const statsMap = allStatsQuery.data;
+		return filteredIds.sort((aId, bId) => {
+			const a = gameIndex.displayById.get(aId);
+			const b = gameIndex.displayById.get(bId);
+			if (!a || !b) return 0;
+
+			let result = 0;
+			switch (sortOption) {
+				case "addtime":
+					result = (a.created_at || 0) - (b.created_at || 0);
+					break;
+				case "datetime":
+					result = (a.date || "").localeCompare(b.date || "");
+					break;
+				case "lastplayed":
+					const aLastPlayed = statsMap?.get(aId)?.last_played || 0;
+					const bLastPlayed = statsMap?.get(bId)?.last_played || 0;
+					result = aLastPlayed - bLastPlayed;
+					break;
+				case "bgmrank":
+					result = (a.rank || 999999) - (b.rank || 999999);
+					break;
+				case "bgmscore":
+					// [PROTECTED DESIGN]: Requirement mandates High-Score first for ASC order.
+					// 默认高分在前 (DESC)，如果用户选升序 (ASC)，则低分在前。
+					result = (b.score || 0) - (a.score || 0);
+					break;
+				case "vndbrank":
+					// VNDB 排名逻辑与 BGM 类似
+					result = (a.rank || 999999) - (b.rank || 999999);
+					break;
+				case "namesort":
+					result = getGameDisplayName(a).localeCompare(getGameDisplayName(b), "zh-Hans-CN", { sensitivity: "accent" });
+					break;
+				default:
+					result = 0;
+			}
+
+			return sortOrder === "asc" ? result : -result;
+		});
+	}, [
+		categoryGameIdsQuery.data,
+		categoryId,
+		gameIndex,
+		viewPref,
+		allStatsQuery.data,
+	]);
 
 	return {
 		data,
@@ -131,13 +224,16 @@ function useCreateGroup() {
 
 function useDeleteGroup() {
 	const queryClient = useQueryClient();
+	const clearPinnedFolder = useModStore((state) => state.clearPinnedFolder);
 
 	return useMutation({
 		mutationFn: (groupId: number) =>
 			collectionService.deleteCollection(groupId),
-		onSuccess: () => {
+		onSuccess: (_, groupId) => {
 			queryClient.invalidateQueries({ queryKey: collectionKeys.groups() });
 			queryClient.invalidateQueries({ queryKey: collectionKeys.all });
+			// 清理该分组下所有已固定的分类
+			clearPinnedFolder("group", groupId.toString());
 		},
 	});
 }
@@ -170,6 +266,7 @@ function useCreateCategory() {
 
 function useDeleteCategory() {
 	const queryClient = useQueryClient();
+	const clearPinnedFolder = useModStore((state) => state.clearPinnedFolder);
 
 	return useMutation({
 		mutationFn: ({
@@ -191,6 +288,8 @@ function useDeleteCategory() {
 			} else {
 				queryClient.invalidateQueries({ queryKey: collectionKeys.all });
 			}
+			// 清理该已固定的分类
+			clearPinnedFolder("category", categoryId);
 		},
 	});
 }
@@ -328,6 +427,23 @@ function useUpdateCategoryGames() {
 	});
 }
 
+/**
+ * 更新分类排序顺序
+ */
+function useUpdateCategorySortOrder() {
+	return useMutation({
+		mutationFn: async ({
+			categoryId,
+			sortOrder,
+		}: {
+			categoryId: number;
+			sortOrder: number;
+		}) => {
+			await collectionService.updateCollection(categoryId, undefined, undefined, sortOrder);
+		},
+	});
+}
+
 export {
 	useAddGamesToCategories,
 	useCategories,
@@ -345,4 +461,5 @@ export {
 	useRenameGroup,
 	useSetGameCategories,
 	useUpdateCategoryGames,
+	useUpdateCategorySortOrder,
 };

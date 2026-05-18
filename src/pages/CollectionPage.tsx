@@ -13,7 +13,24 @@ import Box from "@mui/material/Box";
 import Breadcrumbs from "@mui/material/Breadcrumbs";
 import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+	DndContext,
+	type DragEndEvent,
+	DragOverlay,
+	closestCenter,
+	MouseSensor,
+	TouchSensor,
+	useSensor,
+	useSensors,
+} from "@dnd-kit/core";
+import {
+	arrayMove,
+	SortableContext,
+	useSortable,
+	rectSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { CardsGrid, SortableCardsGrid } from "@/components/Cards";
@@ -34,9 +51,11 @@ import {
 	useGroups,
 	useRenameCategory,
 	useRenameGroup,
+	useUpdateCategorySortOrder,
 } from "@/hooks/queries/useCollections";
 import { snackbar } from "@/providers/snackBar";
 import { useStore } from "@/store/appStore";
+import { useModStore } from "@/store/modStore";
 import type { Category as CategoryType } from "@/types/collection";
 import { DefaultGroup } from "@/types/collection";
 import { getUserErrorMessage } from "@/utils/errors";
@@ -73,6 +92,89 @@ type CollectionMenuTarget =
 
 // 原本的 GroupCard/CategoryCard 已被通用 EntityCard 取代
 
+/**
+ * SortableCategoryCard - 可拖拽排序的分类卡片包装
+ * 仅对真实分类启用拖拽，虚拟分类（isVirtual）直接渲染 EntityCard
+ */
+const SortableCategoryCard = memo<{
+	category: CategoryType;
+	isVirtual: boolean;
+	onClick: () => void;
+	onDelete: ((id: string | number) => void) | undefined;
+	onContextMenu: (e: React.MouseEvent, id: string | number, name: string) => void;
+	deleteTitle: string;
+	deleteMessage: string;
+	countLabel: string;
+}>(
+	({
+		category,
+		isVirtual,
+		onClick,
+		onDelete,
+		onContextMenu,
+		deleteTitle,
+		deleteMessage,
+		countLabel,
+	}) => {
+		const {
+			attributes,
+			listeners,
+			setNodeRef,
+			transform,
+			transition,
+			isDragging,
+		} = useSortable({ id: category.id, disabled: isVirtual });
+
+		if (isVirtual) {
+			return (
+				<Box sx={{ p: 1, position: "relative" }}>
+					<EntityCard
+						entity={{
+							id: category.id,
+							name: category.name,
+							count: category.game_count,
+						}}
+						onClick={onClick}
+						onDelete={onDelete}
+						onContextMenu={onContextMenu}
+						showDelete={false}
+						deleteTitle=""
+						deleteMessage=""
+						countLabel=""
+					/>
+				</Box>
+			);
+		}
+
+		const style = {
+			transform: CSS.Transform.toString(transform),
+			transition,
+			opacity: isDragging ? 0.5 : 1,
+		};
+
+		return (
+			<Box ref={setNodeRef} style={style} {...attributes} {...listeners} sx={{ p: 1, position: "relative" }}>
+				<EntityCard
+					entity={{
+						id: category.id,
+						name: category.name,
+						count: category.game_count,
+					}}
+					onClick={onClick}
+					onDelete={onDelete}
+					onContextMenu={onContextMenu}
+					showDelete={true}
+					deleteTitle={deleteTitle}
+					deleteMessage={deleteMessage}
+						countLabel={countLabel}
+				/>
+			</Box>
+		);
+	},
+);
+
+SortableCategoryCard.displayName = "SortableCategoryCard";
+
 export const Collection: React.FC = () => {
 	const { t } = useTranslation();
 	useScrollRestore("/collection");
@@ -99,28 +201,29 @@ export const Collection: React.FC = () => {
 	const currentCategories = categoriesQuery.data ?? [];
 	const categoryGamesQuery = useCategoryGames(selectedCategoryId, gameIndex);
 	const categoryGames = categoryGamesQuery.data;
-	const groupIds = useMemo(() => groups.map((group) => group.id), [groups]);
+	const groupIds = groups.map((group) => group.id);
 	const groupGameCountsQuery = useGroupGameCounts(groupIds);
 	const deleteCategoryMutation = useDeleteCategory();
 	const deleteGroupMutation = useDeleteGroup();
 	const renameGroupMutation = useRenameGroup();
 	const renameCategoryMutation = useRenameCategory();
+	const updateCategorySortOrderMutation = useUpdateCategorySortOrder();
 
 	// 使用统一的虚拟分类 Hook
 	const virtualCategories = useVirtualCategories(gameIndex);
 
-	const groupGameCounts = useMemo(() => {
-		const counts = new Map<string, number>();
-		counts.set(DefaultGroup.DEVELOPER, displayAllGames.length);
+	// 分类拖拽排序状态
+	const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
+	const folderDragEnabled = useModStore((s) => s.folderDragEnabled);
+	const sensors = useSensors(
+		useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+		useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+	);
 
-		for (const [groupId, count] of Object.entries(
-			groupGameCountsQuery.data ?? {},
-		)) {
-			counts.set(groupId, count);
-		}
-
-		return counts;
-	}, [displayAllGames.length, groupGameCountsQuery.data]);
+	// 存储每个分组的游戏数量
+	const [groupGameCounts, setGroupGameCounts] = useState<Map<string, number>>(
+		new Map(),
+	);
 
 	// 统一的右键菜单状态管理
 	const [menuPosition, setMenuPosition] =
@@ -150,6 +253,82 @@ export const Collection: React.FC = () => {
 		const currentKey = getLevelKey(currentGroupId, selectedCategoryId);
 		levelScrollMapRef.current[currentKey] = container.scrollTop;
 	};
+
+	// 当在分组列表页时，计算所有分组的游戏数量
+	useEffect(() => {
+		if (!currentGroupId && !selectedCategoryId) {
+			const counts = new Map<string, number>();
+			counts.set(DefaultGroup.DEVELOPER, displayAllGames.length);
+
+			for (const [groupId, count] of Object.entries(
+				groupGameCountsQuery.data ?? {},
+			)) {
+				counts.set(groupId, count);
+			}
+
+			setGroupGameCounts(counts);
+		}
+	}, [
+		currentGroupId,
+		selectedCategoryId,
+		displayAllGames.length,
+		groupGameCountsQuery.data,
+	]);
+
+	/**
+	 * 获取当前显示的分类列表
+	 */
+	const getDisplayCategories = (): CategoryType[] => {
+		if (!currentGroupId) return [];
+		return virtualCategories.getCategoriesByGroupId(
+			currentGroupId,
+			currentCategories,
+		);
+	};
+
+	const categories = getDisplayCategories();
+	const sortableCategoryIds = useMemo(
+		() => categories.map((c) => c.id),
+		[categories],
+	);
+
+	/**
+	 * 处理分类拖拽结束
+	 */
+	const handleCategoryDragEnd = useCallback(
+		async (event: DragEndEvent) => {
+			const { active, over } = event;
+			setActiveCategoryId(null);
+
+			if (!over || active.id === over.id) return;
+
+			const oldIndex = categories.findIndex((c) => c.id === active.id);
+			const newIndex = categories.findIndex((c) => c.id === over.id);
+
+			if (oldIndex === -1 || newIndex === -1) return;
+
+			const sortedCats = arrayMove(categories, oldIndex, newIndex);
+			const realCategories = sortedCats.filter((c) => !virtualCategories.isVirtual(c.id));
+
+			const updates = [];
+			for (let i = 0; i < realCategories.length; i++) {
+				const cat = realCategories[i];
+				const newSortOrder = i + 1;
+				if (cat.sort_order !== newSortOrder) {
+					updates.push(
+						updateCategorySortOrderMutation.mutateAsync({
+							categoryId: cat.id,
+							sortOrder: newSortOrder,
+						}),
+					);
+				}
+			}
+
+			await Promise.all(updates);
+			categoriesQuery.refetch();
+		},
+		[categories, virtualCategories, updateCategorySortOrderMutation, categoriesQuery],
+	);
 
 	/**
 	 * 处理分组点击事件 - 设置当前分组
@@ -411,18 +590,6 @@ export const Collection: React.FC = () => {
 		);
 	};
 
-	/**
-	 * 获取当前显示的分类列表
-	 */
-	const getDisplayCategories = (): CategoryType[] => {
-		if (!currentGroupId) return [];
-		return virtualCategories.getCategoriesByGroupId(
-			currentGroupId,
-			currentCategories,
-		);
-	};
-
-	const categories = getDisplayCategories();
 	const currentGroupName = getCurrentGroupName();
 	const currentCategoryName = getCurrentCategoryName();
 
@@ -588,6 +755,83 @@ export const Collection: React.FC = () => {
 							{t("pages.Collection.noCategoriesHint", "当前分组下没有分类")}
 						</Typography>
 					</Box>
+				) : folderDragEnabled ? (
+					<DndContext
+						sensors={sensors}
+						collisionDetection={closestCenter}
+						onDragStart={(event) => setActiveCategoryId(event.active.id as number)}
+						onDragEnd={handleCategoryDragEnd}
+						onDragCancel={() => setActiveCategoryId(null)}
+					>
+						<SortableContext
+							items={sortableCategoryIds}
+							strategy={rectSortingStrategy}
+						>
+							<Box
+								sx={{
+									display: "grid",
+									gridTemplateColumns: {
+										xs: "repeat(1, 1fr)",
+										sm: "repeat(2, 1fr)",
+										md: "repeat(3, 1fr)",
+										lg: "repeat(4, 1fr)",
+									},
+									gap: 2,
+								}}
+							>
+								{categories.map((category) => {
+									const isVirtual = virtualCategories.isVirtual(category.id);
+									return (
+										<SortableCategoryCard
+											key={category.id}
+											category={category}
+											isVirtual={isVirtual}
+											onClick={() => handleCategoryClick(category)}
+											onDelete={
+												isVirtual
+													? undefined
+													: (id) => handleDeleteCategory(id as number)
+											}
+											onContextMenu={(e, id, name) => {
+												if (!isVirtual)
+													handleCategoryContextMenu(e, id as number, name);
+											}}
+											deleteTitle={t(
+												"pages.Collection.deleteCategoryTitle",
+												"删除分类",
+											)}
+											deleteMessage={t(
+												"pages.Collection.deleteCategoryMessage",
+												'确定要删除分类 "{{name}}" 吗？此操作将移除该分类与所有游戏的关联，但不会删除游戏本身。',
+												{ name: category.name },
+											)}
+											countLabel={t("pages.Collection.gamesCount", "个游戏")}
+										/>
+									);
+								})}
+							</Box>
+						</SortableContext>
+						<DragOverlay>
+							{activeCategoryId ? (
+								<Box sx={{ p: 1, opacity: 0.8 }}>
+									<EntityCard
+										entity={{
+											id: activeCategoryId,
+											name: categories.find((c) => c.id === activeCategoryId)?.name ?? "",
+											count: categories.find((c) => c.id === activeCategoryId)?.game_count ?? 0,
+										}}
+										onClick={() => {}}
+										onDelete={undefined}
+										onContextMenu={() => {}}
+										showDelete={false}
+										deleteTitle=""
+										deleteMessage=""
+										countLabel=""
+									/>
+								</Box>
+							) : null}
+						</DragOverlay>
+					</DndContext>
 				) : (
 					<Box
 						sx={{
@@ -676,7 +920,11 @@ export const Collection: React.FC = () => {
 					target={
 						menuPosition.type === "group"
 							? { type: "group", id: menuPosition.id }
-							: { type: "category", id: menuPosition.id }
+							: {
+									type: "category",
+									id: menuPosition.id,
+									groupId: currentGroupId || "",
+								}
 					}
 					onOpenRename={handleOpenRenameDialog}
 					onOpenManageGames={handleOpenManageGamesDialog}

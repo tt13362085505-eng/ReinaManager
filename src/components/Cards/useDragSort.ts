@@ -7,8 +7,9 @@ import {
 	useSensors,
 } from "@dnd-kit/core";
 import { arrayMove } from "@dnd-kit/sortable";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useUpdateCategoryGames } from "@/hooks/queries/useCollections";
+import { collectionKeys, useUpdateCategoryGames } from "@/hooks/queries/useCollections";
 
 /**
  * 拖拽排序 Hook - 管理拖拽相关状态和逻辑
@@ -22,6 +23,7 @@ export function useDragSort(options: {
 }) {
 	const { gameIds, categoryId, enabled } = options;
 	const updateCategoryGamesMutation = useUpdateCategoryGames();
+	const queryClient = useQueryClient();
 
 	const [sortableIds, setSortableIds] = useState(gameIds);
 	const [activeId, setActiveId] = useState<number | null>(null);
@@ -77,20 +79,29 @@ export function useDragSort(options: {
 				const newIds = arrayMove(ids, oldIndex, newIndex);
 				setSortableIds(newIds);
 
+				const fullIds = queryClient.getQueryData<number[]>(
+					collectionKeys.games(categoryId),
+				);
+
+				const mergedIds =
+					fullIds && ids.every((id) => fullIds.includes(id))
+						? mergeOrder(newIds, ids, fullIds)
+						: newIds;
+
 				try {
 					await updateCategoryGamesMutation.mutateAsync({
 						categoryId,
-						gameIds: newIds,
+						gameIds: mergedIds,
 					});
 				} catch (error) {
 					console.error("排序更新失败:", error);
-					setSortableIds(ids); // 回滚
+					setSortableIds(ids);
 				}
 			}
 
 			isDraggingRef.current = false;
 		},
-		[ids, categoryId, updateCategoryGamesMutation],
+		[ids, categoryId, updateCategoryGamesMutation, queryClient],
 	);
 
 	return {
@@ -101,4 +112,41 @@ export function useDragSort(options: {
 		handleDragCancel,
 		handleDragEnd,
 	};
+}
+
+/**
+ * 将可见 ID 的新顺序合并到完整 ID 列表中。
+ *
+ * 当分类有筛选时，ids 是筛选后的子集。拖拽改变的是子集内的顺序。
+ * 此函数将子集的新顺序应用到完整列表，同时保持不可见 ID 的相对位置不变。
+ */
+function mergeOrder(
+	newVisibleOrder: number[],
+	oldVisibleOrder: number[],
+	fullIds: number[],
+): number[] {
+	const visibleSet = new Set(oldVisibleOrder);
+	const visiblePositions: number[] = [];
+	const nonVisibleItems: number[] = [];
+
+	for (let i = 0; i < fullIds.length; i++) {
+		if (visibleSet.has(fullIds[i])) {
+			visiblePositions.push(i);
+		} else {
+			nonVisibleItems.push(fullIds[i]);
+		}
+	}
+
+	const result = new Array(fullIds.length);
+	for (let i = 0; i < visiblePositions.length; i++) {
+		result[visiblePositions[i]] = newVisibleOrder[i];
+	}
+	let nonVisibleIdx = 0;
+	for (let i = 0; i < result.length; i++) {
+		if (result[i] === undefined) {
+			result[i] = nonVisibleItems[nonVisibleIdx++];
+		}
+	}
+
+	return result;
 }

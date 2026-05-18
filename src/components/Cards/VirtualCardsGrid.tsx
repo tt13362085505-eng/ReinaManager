@@ -14,9 +14,9 @@ const BREAKPOINTS = [
 ] as const;
 
 function getColumnCount(): number {
-	const width = window.innerWidth;
+	const w = window.innerWidth;
 	for (const bp of BREAKPOINTS) {
-		if (width >= bp.min) return bp.cols;
+		if (w >= bp.min) return bp.cols;
 	}
 	return 3;
 }

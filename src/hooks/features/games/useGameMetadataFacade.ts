@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import {
 	useAddGame,
 	useAllGames,
@@ -12,13 +12,13 @@ import type {
 	SourceIdType,
 } from "@/types";
 import { getUserErrorMessage } from "@/utils/errors";
+import i18n from "@/utils/i18n";
 import {
 	type BatchImportGameCandidate,
 	buildBulkImportGameData,
 	buildInsertGameData,
 	getGameIdentityKeys,
-} from "@/utils/gameData/metadata";
-import i18n from "@/utils/i18n";
+} from "@/utils/metadata";
 
 export interface BulkImportActionInput extends BatchImportGameCandidate {
 	status?: string;
@@ -44,23 +44,18 @@ export interface BulkImportActionResult {
 
 export function useGameDuplicateChecker() {
 	const { data: allGames = [] } = useAllGames();
-	const existingGameKeys = useMemo(() => {
-		const keys = new Set<string>();
-		for (const game of allGames) {
-			for (const key of getGameIdentityKeys(game)) {
-				keys.add(key);
-			}
-		}
-		return keys;
-	}, [allGames]);
 
 	const checkGameExists = useCallback(
 		(gameData: Pick<InsertGameParams, SourceIdType>) => {
-			return getGameIdentityKeys(gameData).some((key) =>
-				existingGameKeys.has(key),
+			return allGames.some(
+				(game) =>
+					(gameData.bgm_id && game.bgm_id === gameData.bgm_id) ||
+					(gameData.vndb_id && game.vndb_id === gameData.vndb_id) ||
+					(gameData.ymgal_id && game.ymgal_id === gameData.ymgal_id) ||
+					(gameData.kun_id && game.kun_id === gameData.kun_id),
 			);
 		},
-		[existingGameKeys],
+		[allGames],
 	);
 
 	return {

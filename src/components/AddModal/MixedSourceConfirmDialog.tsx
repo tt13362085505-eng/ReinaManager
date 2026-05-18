@@ -16,7 +16,7 @@ import type {
 	MixedSourceCandidates,
 	MixedSourceEnabled,
 	MixedSourceSelection,
-} from "@/utils/gameData/metadata";
+} from "@/utils/metadata";
 import GameSelectDialog, { extractDisplayInfo } from "./GameSelectDialog";
 
 interface MixedSourceConfirmDialogProps {

@@ -11,13 +11,13 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { snackbar } from "@/providers/snackBar";
-import { getUserErrorMessage } from "@/utils/errors";
+import { openDatabaseBackupFolder } from "@/utils/appUtils";
 import {
 	backupCustomCovers,
 	backupDatabase,
 	importDatabase,
-} from "@/utils/fs/dataMaintenance";
-import { openDatabaseBackupFolder } from "@/utils/fs/savedataBackup";
+} from "@/utils/database";
+import { getUserErrorMessage } from "@/utils/errors";
 
 export const DatabaseBackupSettings = () => {
 	const { t } = useTranslation();

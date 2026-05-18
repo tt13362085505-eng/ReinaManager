@@ -148,6 +148,8 @@ export interface CustomData {
 	developer?: Nullable<string>;
 	nsfw?: Nullable<boolean>;
 	date?: Nullable<string>;
+	/** 备用启动路径（最多 3 个，含主路径则为 3），存储在 custom_data JSON 列中 */
+	extraLocalPaths?: Nullable<string[]>;
 }
 
 // ==================== 游戏数据类型（DTO 三位一体） ====================

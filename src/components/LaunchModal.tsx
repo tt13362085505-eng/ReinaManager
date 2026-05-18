@@ -33,8 +33,12 @@ import { snackbar } from "@/providers/snackBar";
 import { useStore } from "@/store/appStore";
 import { useGamePlayStore } from "@/store/gamePlayStore";
 import type { GameData, UpdateGameParams } from "@/types";
+import { handleExeFile } from "@/utils/appUtils";
+import { getAllGamePaths } from "@/utils/appUtils";
 import { getUserErrorMessage } from "@/utils/errors";
-import { handleExeFile } from "@/utils/fs/fileDialog";
+import { gameService } from "@/services/invoke";
+import { useQueryClient } from "@tanstack/react-query";
+import { gameKeys } from "@/hooks/queries/useGames";
 
 /**
  * 格式化游戏时长显示
@@ -91,6 +95,7 @@ function LaunchModalContent({ selectedGame }: LaunchModalContentProps) {
 	const { t } = useTranslation();
 	const timeTrackingMode = useStore((s) => s.timeTrackingMode);
 	const updateGameMutation = useUpdateGame();
+	const queryClient = useQueryClient();
 	const { launchGame, stopGame, isGameRunning, getGameRealTimeState } =
 		useGamePlayStore();
 
@@ -139,23 +144,51 @@ function LaunchModalContent({ selectedGame }: LaunchModalContentProps) {
 	}, [timeTrackingMode, isThisGameRunning, realTimeState?.startTime]);
 
 	const handleStartGame = async () => {
-		try {
-			if (!selectedGame.localpath) {
-				snackbar.error(
-					t("components.LaunchModal.gamePathNotFound", "游戏路径未找到"),
-				);
-				return;
+		const paths = getAllGamePaths(selectedGame);
+		if (paths.length === 0) {
+			snackbar.error(
+				t("components.LaunchModal.gamePathNotFound", "游戏路径未找到"),
+			);
+			return;
+		}
+
+		// 尝试所有路径，从主路径开始，失败后尝试备用路径
+		for (const path of paths) {
+			// 如果当前路径不是数据库中的 localpath，先更新
+			if (path !== selectedGame.localpath) {
+				try {
+					await gameService.updateGame(selectedGameId, { localpath: path });
+				} catch {
+					continue; // 更新失败，尝试下一个
+				}
 			}
 
-			const result = await launchGame(selectedGameId);
-			if (!result.success) {
-				snackbar.error(result.message);
+			try {
+				const result = await launchGame(selectedGameId);
+				if (result.success) {
+					// 启动成功后刷新缓存
+					await queryClient.invalidateQueries({
+						queryKey: gameKeys.all,
+						exact: true,
+					});
+					return;
+				}
+				// 启动失败，记录错误信息但继续尝试下一个路径
+				console.warn(`[MultiPath] 路径 ${path} 启动失败:`, result.message);
+			} catch (error) {
+				console.warn(`[MultiPath] 路径 ${path} 启动异常:`, error);
 			}
-		} catch (error) {
-			snackbar.error(
-				`${t("components.LaunchModal.launchFailed", "游戏启动失败:")}: ${getUserErrorMessage(error, t)}`,
-			);
 		}
+
+		// 所有路径都失败
+		snackbar.error(
+			t("components.LaunchModal.launchFailed", "游戏启动失败:") +
+				" " +
+				t(
+					"components.LaunchModal.allPathsFailed",
+					"所有路径均无法启动游戏",
+				),
+		);
 	};
 
 	const handleStopGame = async () => {

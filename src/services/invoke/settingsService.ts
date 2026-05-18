@@ -4,6 +4,7 @@
  */
 
 import type { BgmAuth, LogLevel, UpdateSettingsParams } from "@/types";
+import { cleanPathQuotes } from "@/utils/appUtils";
 import { BaseService } from "./base";
 
 export interface UserSettings {
@@ -13,6 +14,7 @@ export interface UserSettings {
 	db_backup_path?: string | null;
 	le_path?: string | null;
 	magpie_path?: string | null;
+	[key: string]: any;
 }
 
 class SettingsService extends BaseService {
@@ -41,8 +43,23 @@ class SettingsService extends BaseService {
 	 * 批量更新设置
 	 */
 	async updateSettings(updates: UpdateSettingsParams): Promise<void> {
+		// 统一清洗批量更新中的路径字段
+		const cleanedUpdates = { ...updates };
+		const pathFields = [
+			"saveRootPath",
+			"dbBackupPath",
+			"lePath",
+			"magpiePath",
+		] as const;
+
+		for (const field of pathFields) {
+			if (cleanedUpdates[field as keyof UpdateSettingsParams] !== undefined && cleanedUpdates[field as keyof UpdateSettingsParams] !== null) {
+				(cleanedUpdates as any)[field] = cleanPathQuotes(cleanedUpdates[field as keyof UpdateSettingsParams] as string);
+			}
+		}
+
 		return this.invoke<void>("update_settings", {
-			data: updates,
+			data: cleanedUpdates,
 		});
 	}
 

@@ -20,7 +20,7 @@ import { CacheProvider } from "@emotion/react";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { queryClient } from "@/providers/queryClient";
 import { initTray } from "@/services/plugins/trayService";
-import { initPathCache } from "@/utils/fs/pathCache";
+import { initPathCache } from "@/utils/appUtils";
 import { initializeStores } from "./store/appStore";
 
 // 创建 Emotion 缓存,确保样式注入顺序正确
@@ -51,11 +51,9 @@ document.addEventListener("keydown", (e) => {
 
 // 初始化全局状态后，挂载 React 应用
 initializeStores().then(async () => {
-	const trayReady = initTray().catch((error) => {
-		console.error("托盘初始化失败:", error);
-	});
+	await initTray();
 
-	// 封面路径依赖路径缓存，仍需在首屏挂载前完成
+	// 初始化基础数据根目录缓存
 	try {
 		await initPathCache();
 	} catch (error) {
@@ -70,6 +68,4 @@ initializeStores().then(async () => {
 			</QueryClientProvider>
 		</CacheProvider>,
 	);
-
-	void trayReady;
 });

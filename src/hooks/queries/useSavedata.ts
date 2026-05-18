@@ -18,8 +18,10 @@ import {
 import { join } from "pathe";
 import { savedataService } from "@/services/invoke";
 import type { SavedataRecord } from "@/types";
-import { getSavedataBackupPath } from "@/utils/fs/pathCache";
-import { createGameSavedataBackup } from "@/utils/fs/savedataBackup";
+import {
+	createGameSavedataBackup,
+	getSavedataBackupPath,
+} from "@/utils/appUtils";
 
 // ============================================================================
 // Key Factory - 统一的 Query Key 前缀

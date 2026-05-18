@@ -17,7 +17,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { AlertConfirmBox } from "@/components/AlertBox";
-import { ManageGamesDialog } from "@/components/Collection";
+import { CollectionFilterModal, ManageGamesDialog } from "@/components/Collection";
 import { InputDialog } from "@/components/InputDialog";
 import { LaunchModal } from "@/components/LaunchModal";
 import {
@@ -192,27 +192,29 @@ export const CollectionToolbar: React.FC = () => {
 	}
 
 	// 层级3: 游戏列表页 - 显示"管理游戏"按钮（只在真实分类中显示）
-	if (selectedCategoryId !== null && selectedCategoryId > 0) {
+	if (selectedCategoryId !== null) {
 		return (
 			<>
 				<LaunchModal />
-				<Button
-					startIcon={<EditIcon />}
-					onClick={() => setManageGamesDialogOpen(true)}
-				>
-					{t("components.Toolbar.Collection.Category.manageGames", "管理游戏")}
-				</Button>
+				<CollectionFilterModal categoryId={selectedCategoryId} />
+				{selectedCategoryId > 0 && (
+					<Button
+						startIcon={<EditIcon />}
+						onClick={() => setManageGamesDialogOpen(true)}
+					>
+						{t("components.Toolbar.Collection.Category.manageGames", "管理游戏")}
+					</Button>
+				)}
 
-				<ManageGamesDialog
-					open={manageGamesDialogOpen}
-					onClose={() => setManageGamesDialogOpen(false)}
-					categoryId={selectedCategoryId}
-					categoryName={getCurrentCategoryName()}
-				/>
+				{selectedCategoryId > 0 && (
+					<ManageGamesDialog
+						open={manageGamesDialogOpen}
+						onClose={() => setManageGamesDialogOpen(false)}
+						categoryId={selectedCategoryId}
+						categoryName={getCurrentCategoryName()}
+					/>
+				)}
 			</>
 		);
 	}
-
-	// 虚拟分类，不显示任何按钮
-	return null;
 };

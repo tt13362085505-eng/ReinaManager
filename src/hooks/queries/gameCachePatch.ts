@@ -1,13 +1,13 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { FullGameData } from "@/types";
-import type { GameIndex } from "@/utils/game/gameIndex";
+import type { GameIndex } from "@/utils/gameIndex";
 import {
 	getGameIndex,
 	patchGameIndex,
 	patchManyGameIndex,
 	removeGamesFromIndex,
 	setGameIndexCache,
-} from "@/utils/game/gameIndex";
+} from "@/utils/gameIndex";
 
 interface GameCacheKeys {
 	all: QueryKey;

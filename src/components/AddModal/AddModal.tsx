@@ -11,7 +11,7 @@
 
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
 import FileOpenIcon from "@mui/icons-material/FileOpen";
-import { FormControlLabel } from "@mui/material";
+import { FormControlLabel, Radio, RadioGroup } from "@mui/material";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -38,11 +38,17 @@ import { useAddGame } from "@/hooks/queries/useGames";
 import { useAllSettings } from "@/hooks/queries/useSettings";
 import { showGameAddedSuccess } from "@/providers/snackBar";
 import { getEnabledMixedSources, useStore } from "@/store/appStore";
-import type { GameCandidateData, InsertGameParams } from "@/types";
-import { createAbortableRunner } from "@/utils/async";
+import type {
+	apiSourceType,
+	GameCandidateData,
+	InsertGameParams,
+} from "@/types";
+import {
+	createAbortableRunner,
+	handleExeFile,
+	trimDirnameToSearchName,
+} from "@/utils/appUtils";
 import { getUserErrorMessage } from "@/utils/errors";
-import { handleExeFile, trimDirnameToSearchName } from "@/utils/fs/fileDialog";
-import { ApiSourceRadioGroup } from "./ApiSourceRadioGroup";
 import BulkImportTab from "./BulkImportTab";
 import GameSelectDialog from "./GameSelectDialog";
 import MixedSourceConfirmDialog from "./MixedSourceConfirmDialog";
@@ -420,12 +426,43 @@ const AddModal: React.FC = () => {
 									"启用自定义模式",
 								)}
 							/>
-							<ApiSourceRadioGroup
+							<RadioGroup
+								row
 								value={apiSource}
 								sx={{ gap: 1 }}
-								onChange={setApiSource}
-								disabled={isBusy}
-							/>
+								onChange={(e) => setApiSource(e.target.value as apiSourceType)}
+							>
+								<FormControlLabel
+									value="bgm"
+									control={<Radio />}
+									label="Bangumi"
+									disabled={isBusy}
+								/>
+								<FormControlLabel
+									value="vndb"
+									control={<Radio />}
+									label="VNDB"
+									disabled={isBusy}
+								/>
+								<FormControlLabel
+									value="ymgal"
+									control={<Radio />}
+									label="YMGal"
+									disabled={isBusy}
+								/>
+								<FormControlLabel
+									value="kun"
+									control={<Radio />}
+									label="Kun"
+									disabled={isBusy}
+								/>
+								<FormControlLabel
+									value="mixed"
+									control={<Radio />}
+									label="Mixed"
+									disabled={isBusy}
+								/>
+							</RadioGroup>
 						</Stack>
 						{/* 游戏名称输入框 */}
 						<TextField
@@ -451,7 +488,6 @@ const AddModal: React.FC = () => {
 					</Stack>
 					{/* bulk tab：始终挂载，通过 hidden prop 控制显隐，保持状态在 tab 切换时不丢失 */}
 					<BulkImportTab
-						dialogOpen={addModalOpen}
 						hidden={activeTab !== "bulk"}
 						onClose={handleCloseModal}
 					/>

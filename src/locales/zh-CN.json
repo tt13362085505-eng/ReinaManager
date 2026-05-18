@@ -538,6 +538,16 @@
 				"updatingVndb": "正在批量更新 VNDB 数据..."
 			},
 			"bgmToken": "BGM 令牌",
+			"cacheSettings": {
+				"title": "缓存管理",
+				"clearCache": "清理云端封面缓存",
+				"clearing": "清理中...",
+				"progress": "进度: {{current}}/{{total}}",
+				"note": "清理自动下载的云端封面缓存，释放存储空间。注意：这不会删除您的自定义封面。",
+				"clearSuccess": "缓存清理完成",
+				"clearPartialSuccess": "缓存清理完成，但部分失败",
+				"clearFailed": "清理缓存失败"
+			},
 			"bgmTokenSettings": {
 				"clearToken": "清除令牌",
 				"loginMethods": "登录方式",

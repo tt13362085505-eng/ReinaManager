@@ -1,5 +1,5 @@
 import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
-import { Avatar, Link } from "@mui/material";
+import { Avatar, Box, Link } from "@mui/material";
 import AppBar from "@mui/material/AppBar";
 import Chip from "@mui/material/Chip";
 import IconButton from "@mui/material/IconButton";
@@ -12,29 +12,41 @@ import { PageContainer } from "@toolpad/core/PageContainer";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import AddModal from "@/components/AddModal";
+import { PinnedSidebarList } from "@/components/PinnedSidebarList";
 import { SearchBox } from "@/components/SearchBox";
 import { Toolbars } from "@/components/Toolbar";
-import { saveScrollPosition } from "@/utils/scroll";
+import { saveScrollPosition } from "@/utils/appUtils";
 
 /**
- * 侧边栏底部信息组件
- * @returns {JSX.Element}
+ * 侧边栏底部内容（包含快速访问和页脚）
  */
-function SidebarFooter() {
+function SidebarContent() {
 	return (
-		<Typography
-			variant="caption"
-			className="absolute bottom-0 left-0 right-0 w-full text-center border-t whitespace-nowrap overflow-hidden select-none"
-		>
-			<Link
-				href="https://github.com/huoshen80"
-				target="_blank"
-				color="textPrimary"
-				underline="hover"
+		<Box sx={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
+			<Box sx={{ flexGrow: 1, overflowY: "auto" }}>
+				<PinnedSidebarList />
+			</Box>
+			<Typography
+				variant="caption"
+				sx={{
+					py: 1,
+					textAlign: "center",
+					borderTop: 1,
+					borderColor: "divider",
+					bgcolor: "background.paper",
+					userSelect: "none",
+				}}
 			>
-				© huoshen80
-			</Link>
-		</Typography>
+				<Link
+					href="https://github.com/huoshen80"
+					target="_blank"
+					color="textPrimary"
+					underline="hover"
+				>
+					© huoshen80
+				</Link>
+			</Typography>
+		</Box>
 	);
 }
 
@@ -139,7 +151,7 @@ export const Layout: React.FC = () => {
 			<DashboardLayout
 				slots={{
 					header: Header,
-					sidebarFooter: SidebarFooter,
+					sidebarFooter: SidebarContent,
 				}}
 				defaultSidebarCollapsed={true}
 			>

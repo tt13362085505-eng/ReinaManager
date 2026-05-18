@@ -10,8 +10,11 @@ import {
 	DialogContent,
 	DialogTitle,
 	FormControl,
+	FormControlLabel,
 	IconButton,
 	MenuItem,
+	Radio,
+	RadioGroup,
 	Select,
 	Stack,
 	Table,
@@ -34,11 +37,13 @@ import { snackbar } from "@/providers/snackBar";
 import { fileService } from "@/services/invoke";
 import { getEnabledMixedSources, useStore } from "@/store/appStore";
 import type { apiSourceType, GameCandidateData, ScanResult } from "@/types";
-import { createAbortableRunner, isAbortError } from "@/utils/async";
+import {
+	createAbortableRunner,
+	handleGetFolder,
+	isAbortError,
+} from "@/utils/appUtils";
 import { isBgmAuthExpiredError, withBgmAuth } from "@/utils/bgmAuthSession";
 import { getUserErrorMessage } from "@/utils/errors";
-import { handleGetFolder } from "@/utils/fs/fileDialog";
-import { ApiSourceRadioGroup } from "./ApiSourceRadioGroup";
 import GameSelectDialog from "./GameSelectDialog";
 import MixedSourceConfirmDialog from "./MixedSourceConfirmDialog";
 
@@ -49,7 +54,6 @@ interface ImportItem extends ScanResult {
 }
 
 interface BulkImportTabProps {
-	dialogOpen: boolean;
 	// 控制此 tab 是否隐藏（通过 CSS display:none 而非卸载）
 	hidden: boolean;
 	onClose: () => void;
@@ -79,7 +83,7 @@ function getMatchedGameName(
 	);
 }
 
-const BulkImportTab = ({ dialogOpen, hidden, onClose }: BulkImportTabProps) => {
+const BulkImportTab = ({ hidden, onClose }: BulkImportTabProps) => {
 	const { t, i18n } = useTranslation();
 	const { data: settings } = useAllSettings();
 	const hasBgmAuth = Boolean(settings?.bgm_auth);
@@ -157,10 +161,10 @@ const BulkImportTab = ({ dialogOpen, hidden, onClose }: BulkImportTabProps) => {
 	}, [metadataSearchFlow, preferredApiSource]);
 
 	useEffect(() => {
-		if (!dialogOpen) {
+		if (!open) {
 			resetState();
 		}
-	}, [dialogOpen, resetState]);
+	}, [resetState]);
 
 	const handleCloseEditDialog = useCallback(() => {
 		if (editSearchAbortControllerRef.current) {
@@ -695,11 +699,44 @@ const BulkImportTab = ({ dialogOpen, hidden, onClose }: BulkImportTabProps) => {
 							}}
 						/>
 						<FormControl component="fieldset">
-							<ApiSourceRadioGroup
+							<RadioGroup
+								row
 								value={editApiSource}
-								onChange={setEditApiSource}
-								disabled={searchResultLoading}
-							/>
+								onChange={(event) =>
+									setEditApiSource(event.target.value as apiSourceType)
+								}
+							>
+								<FormControlLabel
+									value="bgm"
+									control={<Radio />}
+									label="Bangumi"
+									disabled={searchResultLoading}
+								/>
+								<FormControlLabel
+									value="vndb"
+									control={<Radio />}
+									label="VNDB"
+									disabled={searchResultLoading}
+								/>
+								<FormControlLabel
+									value="ymgal"
+									control={<Radio />}
+									label="YMGal"
+									disabled={searchResultLoading}
+								/>
+								<FormControlLabel
+									value="kun"
+									control={<Radio />}
+									label="Kun"
+									disabled={searchResultLoading}
+								/>
+								<FormControlLabel
+									value="mixed"
+									control={<Radio />}
+									label="Mixed"
+									disabled={searchResultLoading}
+								/>
+							</RadioGroup>
 						</FormControl>
 					</Stack>
 				</DialogContent>

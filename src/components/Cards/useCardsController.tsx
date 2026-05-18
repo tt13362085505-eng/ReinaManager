@@ -7,9 +7,10 @@ import { snackbar } from "@/providers/snackBar";
 import { useStore } from "@/store/appStore";
 import { useGamePlayStore } from "@/store/gamePlayStore";
 import type { GameData } from "@/types";
-import { getUserErrorMessage } from "@/utils/errors";
-import { getGameDisplayName } from "@/utils/game";
-import { saveScrollPosition } from "@/utils/scroll";
+import { getAllGamePaths, getGameDisplayName, saveScrollPosition } from "@/utils/appUtils";
+import { gameService } from "@/services/invoke";
+import { useQueryClient } from "@tanstack/react-query";
+import { gameKeys } from "@/hooks/queries/useGames";
 import { CardsBatchBar } from "./CardsBatchBar";
 import { RightMenuHost } from "./RightMenuHost";
 import type { RightMenuHostHandle, SortableCardItemProps } from "./types";
@@ -23,7 +24,7 @@ export function useCardsController({
 	gameIds,
 	categoryId,
 }: UseCardsControllerOptions) {
-	const { i18n, t } = useTranslation();
+	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const path = useLocation().pathname;
 	const isLibraries = path === "/libraries";
@@ -45,6 +46,7 @@ export function useCardsController({
 		})),
 	);
 	const launchGame = useGamePlayStore((s) => s.launchGame);
+	const queryClient = useQueryClient();
 	const [batchMode, setBatchMode] = useState(false);
 	const [selectedBatchGameIds, setSelectedBatchGameIds] = useState<number[]>(
 		[],
@@ -93,20 +95,46 @@ export function useCardsController({
 			if (showBatchControls) return;
 
 			if (doubleClickLaunch) {
-				if (!game.localpath) return;
+				const paths = getAllGamePaths(game);
+				if (paths.length === 0) return;
 
 				setSelectedGameId(game.id);
-				try {
-					const result = await launchGame(game.id);
-					if (!result.success) {
-						snackbar.error(result.message);
+				for (const path of paths) {
+					if (path !== game.localpath) {
+						try {
+							await gameService.updateGame(game.id, { localpath: path });
+						} catch {
+							continue;
+						}
 					}
-				} catch (error) {
-					snackbar.error(getUserErrorMessage(error, i18n.t.bind(i18n)));
+					try {
+						const result = await launchGame(game.id);
+						if (result.success) {
+							await queryClient.invalidateQueries({
+								queryKey: gameKeys.all,
+								exact: true,
+							});
+							return;
+						}
+					} catch {
+						continue;
+					}
 				}
+				snackbar.error(
+					t("components.Cards.allPathsFailed", {
+						defaultValue: "所有路径均无法启动游戏",
+					}),
+				);
 			}
 		},
-		[doubleClickLaunch, launchGame, setSelectedGameId, showBatchControls, i18n],
+		[
+			doubleClickLaunch,
+			launchGame,
+			setSelectedGameId,
+			showBatchControls,
+			queryClient,
+			t,
+		],
 	);
 
 	const handleCardLongPress = useCallback(
@@ -114,20 +142,46 @@ export function useCardsController({
 			if (showBatchControls) return;
 
 			if (longPressLaunch) {
-				if (!game.localpath) return;
+				const paths = getAllGamePaths(game);
+				if (paths.length === 0) return;
 
 				setSelectedGameId(game.id);
-				try {
-					const result = await launchGame(game.id);
-					if (!result.success) {
-						snackbar.error(result.message);
+				for (const path of paths) {
+					if (path !== game.localpath) {
+						try {
+							await gameService.updateGame(game.id, { localpath: path });
+						} catch {
+							continue;
+						}
 					}
-				} catch (error) {
-					snackbar.error(getUserErrorMessage(error, i18n.t.bind(i18n)));
+					try {
+						const result = await launchGame(game.id);
+						if (result.success) {
+							await queryClient.invalidateQueries({
+								queryKey: gameKeys.all,
+								exact: true,
+							});
+							return;
+						}
+					} catch {
+						continue;
+					}
 				}
+				snackbar.error(
+					t("components.Cards.allPathsFailed", {
+						defaultValue: "所有路径均无法启动游戏",
+					}),
+				);
 			}
 		},
-		[longPressLaunch, launchGame, setSelectedGameId, showBatchControls, i18n],
+		[
+			longPressLaunch,
+			launchGame,
+			setSelectedGameId,
+			showBatchControls,
+			queryClient,
+			t,
+		],
 	);
 
 	const handleContextMenu = useCallback(

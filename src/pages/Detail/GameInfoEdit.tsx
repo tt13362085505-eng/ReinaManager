@@ -11,30 +11,32 @@ import {
 	Chip,
 	CircularProgress,
 	FormControlLabel,
+	IconButton,
 	Stack,
 	Switch,
 	TextField,
 	Typography,
 } from "@mui/material";
 import { basename } from "pathe";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useImagePreview } from "@/hooks/common/useImagePreview";
 import { snackbar } from "@/providers/snackBar";
 import type { GameData, UpdateGameParams } from "@/types";
+import {
+	cleanPathQuotes,
+	getGameCover,
+	getGameDisplayName,
+	getGameNsfwStatus,
+	handleExeFile,
+} from "@/utils/appUtils";
 import {
 	deleteGameCustomCovers,
 	selectImageFile,
 	uploadSelectedImage,
 } from "@/utils/customCover";
 import { getUserErrorMessage } from "@/utils/errors";
-import { handleExeFile } from "@/utils/fs/fileDialog";
-import {
-	getGameCover,
-	getGameDisplayName,
-	getGameNsfwStatus,
-} from "@/utils/game";
-import { buildGameInfoUpdatePayload } from "@/utils/gameData/metadata";
+import { buildGameInfoUpdatePayload } from "@/utils/metadata";
 
 // 公共样式常量
 const CHIP_INPUT_BOX_SX = {
@@ -99,6 +101,10 @@ export const GameInfoEdit: React.FC<GameInfoEditProps> = ({
 	const [releaseDate, setReleaseDate] = useState<string>("");
 	const [isLoading, setIsLoading] = useState(false);
 
+	// 备用路径编辑状态
+	const [extraLocalPaths, setExtraLocalPaths] = useState<string[]>([]);
+	const [extraPathInput, setExtraPathInput] = useState<string>("");
+
 	// 标签输入的临时状态
 	const [aliasInput, setAliasInput] = useState<string>("");
 	const [tagInput, setTagInput] = useState<string>("");
@@ -121,7 +127,8 @@ export const GameInfoEdit: React.FC<GameInfoEditProps> = ({
 		null,
 	);
 
-	// 1. 提取初始化函数
+	// 1. 提取初始化函数 - 仅在切换游戏时调用，保存后不会触发
+	const gameIdRef = useRef<number | null>(null);
 	const initForm = useCallback(
 		(game: GameData) => {
 			setLocalPath(game.localpath ?? "");
@@ -132,31 +139,22 @@ export const GameInfoEdit: React.FC<GameInfoEditProps> = ({
 			setDeveloper(game.developer ?? "");
 			setNsfw(getGameNsfwStatus(game) ?? false);
 			setReleaseDate(game.date ?? "");
+			setExtraLocalPaths(game.custom_data?.extraLocalPaths ?? []);
+			setExtraPathInput("");
 			setShouldDeleteImage(false);
 			cleanupPreview();
 		},
 		[cleanupPreview],
-	); // cleanupPreview 来自 hook，通常是稳定的
+	);
 
-	// 同步 selectedGame prop 到内部状态
-	// biome-ignore lint/correctness/useExhaustiveDependencies: <防止不必要的同步>
+	// 仅在切换游戏时重置所有表单状态，不因保存后的 prop 变化而重置
+	// 首次挂载时 gameIdRef 为 null，确保 initForm 执行
 	useEffect(() => {
-		initForm(selectedGame);
-	}, [
-		// 1. 切换游戏必重置
-		selectedGame.id,
-		// 2. 只有当这些"静态属性"被保存更新后，才触发重置
-		selectedGame.bgm_id,
-		selectedGame.vndb_id,
-		selectedGame.ymgal_id,
-		selectedGame.kun_id,
-		selectedGame.id_type,
-		selectedGame.localpath,
-		// 3. 对于对象类型，使用 JSON 字符串化进行"值比较"
-		//    否则每次父组件刷新，custom_data 对象引用都会变，导致无限重置
-		JSON.stringify(selectedGame.custom_data),
-		initForm,
-	]);
+		if (gameIdRef.current !== selectedGame.id) {
+			gameIdRef.current = selectedGame.id;
+			initForm(selectedGame);
+		}
+	}, [selectedGame.id, initForm]);
 
 	// 当父级数据（selectedGame）已经更新到最新封面时，解除临时封面锁定
 	useEffect(() => {
@@ -189,7 +187,9 @@ export const GameInfoEdit: React.FC<GameInfoEditProps> = ({
 			!stringArraysEqual(tags, selectedGame.custom_data?.tags) ||
 			developer !== originalDeveloper ||
 			nsfw !== originalNsfw ||
-			releaseDate !== originalDate
+			releaseDate !== originalDate ||
+			!stringArraysEqual(extraLocalPaths, selectedGame.custom_data?.extraLocalPaths) ||
+			extraPathInput.trim() !== "" // 备用路径输入框有未添加的内容
 		);
 	};
 
@@ -198,7 +198,7 @@ export const GameInfoEdit: React.FC<GameInfoEditProps> = ({
 		try {
 			const selectedPath = await handleExeFile();
 			if (selectedPath) {
-				setLocalPath(selectedPath);
+				setLocalPath(cleanPathQuotes(selectedPath));
 			}
 		} catch (error) {
 			snackbar.error(
@@ -318,6 +318,14 @@ export const GameInfoEdit: React.FC<GameInfoEditProps> = ({
 		setIsLoading(true);
 
 		try {
+			// 如果备用路径输入框有内容，先加入列表
+			const trimmedExtraInput = cleanPathQuotes(extraPathInput.trim());
+			const effectiveExtraPaths = trimmedExtraInput
+				? [...extraLocalPaths, trimmedExtraInput]
+				: extraLocalPaths;
+			setExtraLocalPaths(effectiveExtraPaths);
+			setExtraPathInput("");
+
 			let uploadedImageExt: string | null | undefined;
 
 			// 1. 先处理副作用：上传图片或删除图片
@@ -343,6 +351,7 @@ export const GameInfoEdit: React.FC<GameInfoEditProps> = ({
 				newDeveloper: developer,
 				newNsfw: nsfw,
 				newDate: releaseDate,
+				newExtraLocalPaths: effectiveExtraPaths,
 			});
 			// 防御：没有任何字段需要更新时，不发请求
 			if (Object.keys(updateData).length === 0) {
@@ -684,7 +693,7 @@ export const GameInfoEdit: React.FC<GameInfoEditProps> = ({
 							variant="outlined"
 							fullWidth
 							value={localPath}
-							onChange={(e) => setLocalPath(e.target.value)}
+							onChange={(e) => setLocalPath(cleanPathQuotes(e.target.value))}
 							disabled={isLoading || disabled}
 						/>
 						<Button
@@ -696,6 +705,84 @@ export const GameInfoEdit: React.FC<GameInfoEditProps> = ({
 							<FolderOpenIcon />
 						</Button>
 					</Box>
+				</CardContent>
+			</Card>
+
+			{/* 备用启动路径 */}
+			<Card>
+				<CardContent>
+					<Typography variant="h6" gutterBottom>
+						{t("pages.Detail.GameInfoEdit.extraPaths", "备用启动路径")}
+					</Typography>
+					<Typography variant="caption" color="text.secondary" className="block mb-2">
+						{t("pages.Detail.GameInfoEdit.extraPathsHint", "主路径启动失败时自动尝试备用路径")}
+					</Typography>
+					<Stack spacing={1}>
+						{extraLocalPaths.map((p, index) => (
+							<Box key={index} className="flex gap-1 items-center">
+								<TextField
+									size="small"
+									fullWidth
+									value={p}
+									onChange={(e) => {
+										const val = cleanPathQuotes(e.target.value);
+										setExtraLocalPaths(prev => prev.map((v, i) => i === index ? val : v));
+									}}
+									disabled={isLoading || disabled}
+								/>
+								<IconButton
+									size="small"
+									color="error"
+									disabled={isLoading || disabled}
+									onClick={() => {
+										setExtraLocalPaths(prev => prev.filter((_, i) => i !== index));
+									}}
+								>
+									<DeleteIcon />
+								</IconButton>
+							</Box>
+						))}
+						<Stack direction="row" spacing={1}>
+							<TextField
+								size="small"
+								fullWidth
+								value={extraPathInput}
+								onChange={(e) => setExtraPathInput(cleanPathQuotes(e.target.value))}
+								placeholder={t("pages.Detail.GameInfoEdit.extraPathPlaceholder", "输入或选择备用路径")}
+								disabled={isLoading || disabled}
+							/>
+							<Button
+								variant="outlined"
+								onClick={async () => {
+									const selectedPath = await handleExeFile();
+									if (selectedPath) {
+										const cleaned = cleanPathQuotes(selectedPath);
+										if (cleaned) {
+											setExtraLocalPaths(prev => [...prev, cleaned]);
+										}
+									}
+								}}
+								disabled={isLoading || disabled}
+								className="min-w-10 px-1"
+							>
+								<FolderOpenIcon />
+							</Button>
+							<Button
+								variant="contained"
+								size="small"
+								disabled={isLoading || disabled || !extraPathInput.trim()}
+								onClick={() => {
+									const cleaned = cleanPathQuotes(extraPathInput.trim());
+									if (cleaned) {
+										setExtraLocalPaths(prev => [...prev, cleaned]);
+										setExtraPathInput("");
+									}
+								}}
+							>
+								{t("pages.Detail.GameInfoEdit.addPath", "添加")}
+							</Button>
+						</Stack>
+					</Stack>
 				</CardContent>
 			</Card>
 

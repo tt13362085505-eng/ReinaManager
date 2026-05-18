@@ -21,7 +21,7 @@ import {
 	type MixedSourceSelection,
 	mergeMixedResult,
 	pickFirstMixedResult,
-} from "@/utils/gameData/metadata";
+} from "@/utils/metadata";
 
 const mixedIdTypePriority: readonly SourceType[] = [
 	"kun",

@@ -8,8 +8,11 @@
 
 import DriveFileRenameOutlineIcon from "@mui/icons-material/DriveFileRenameOutline";
 import EditIcon from "@mui/icons-material/Edit";
+import PushPinIcon from "@mui/icons-material/PushPin";
+import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import { ListItemIcon, ListItemText, MenuItem, MenuList } from "@mui/material";
 import { useTranslation } from "react-i18next";
+import { useModStore } from "@/store/modStore";
 import { BaseRightMenu } from "./BaseRightMenu";
 
 /**
@@ -17,7 +20,7 @@ import { BaseRightMenu } from "./BaseRightMenu";
  */
 type CollectionRightMenuTarget =
 	| { type: "group"; id: string }
-	| { type: "category"; id: number };
+	| { type: "category"; id: number; groupId: string };
 
 interface CollectionRightMenuProps {
 	anchorPosition: { top: number; left: number };
@@ -43,6 +46,23 @@ export const CollectionRightMenu: React.FC<CollectionRightMenuProps> = ({
 	onOpenManageGames,
 }) => {
 	const { t } = useTranslation();
+	const pinnedFolders = useModStore((state) => state.pinnedFolders);
+	const togglePinnedFolder = useModStore((state) => state.togglePinnedFolder);
+
+	const isPinned =
+		target.type === "category" &&
+		pinnedFolders.some((f) => f.type === "category" && f.categoryId === target.id);
+
+	const handleTogglePin = () => {
+		if (target.type === "category") {
+			togglePinnedFolder({
+				type: "category",
+				categoryId: target.id,
+				groupId: target.groupId,
+			});
+		}
+		onClose();
+	};
 
 	return (
 		<BaseRightMenu
@@ -67,6 +87,26 @@ export const CollectionRightMenu: React.FC<CollectionRightMenuProps> = ({
 								"components.RightMenu.Collection.manageGames",
 								"管理游戏",
 							)}
+						/>
+					</MenuItem>
+				)}
+
+				{/* 固定/取消固定 - 仅分类显示 */}
+				{target.type === "category" && (
+					<MenuItem onClick={handleTogglePin}>
+						<ListItemIcon>
+							{isPinned ? (
+								<PushPinIcon fontSize="small" />
+							) : (
+								<PushPinOutlinedIcon fontSize="small" />
+							)}
+						</ListItemIcon>
+						<ListItemText
+							primary={
+								isPinned
+									? t("components.RightMenu.Collection.unpin", "从快速访问解除固定")
+									: t("components.RightMenu.Collection.pin", "固定到快速访问")
+							}
 						/>
 					</MenuItem>
 				)}
